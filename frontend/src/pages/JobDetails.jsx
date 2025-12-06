@@ -1,0 +1,297 @@
+import { useState, useEffect } from 'react';
+import { useParams } from 'react-router-dom';
+import { getJob, fundJob, submitWork, approveWork, cancelJob, formatETH, getStateName } from '../utils/contract';
+import { getJob as getJobMetadata, updateJobStatus, uploadToIPFS, createMetadata } from '../utils/api';
+
+const JobDetails = ({ account }) => {
+  const { id } = useParams();
+  const [job, setJob] = useState(null);
+  const [metadata, setMetadata] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [actionLoading, setActionLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [fundAmount, setFundAmount] = useState('');
+  const [deliverableFile, setDeliverableFile] = useState(null);
+
+  useEffect(() => {
+    loadJob();
+  }, [id]);
+
+  const loadJob = async () => {
+    try {
+      setLoading(true);
+      
+      // Get job from blockchain
+      const chainJob = await getJob(parseInt(id));
+      setJob(chainJob);
+
+      // Get metadata from backend
+      try {
+        const metadataResult = await getJobMetadata(id);
+        setMetadata(metadataResult.data);
+      } catch (error) {
+        console.error('Error loading metadata:', error);
+      }
+    } catch (error) {
+      console.error('Error loading job:', error);
+      setError('Failed to load job details');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleFund = async () => {
+    if (!fundAmount || parseFloat(fundAmount) <= 0) {
+      setError('Please enter a valid amount');
+      return;
+    }
+
+    setActionLoading(true);
+    setError('');
+    setSuccess('');
+
+    try {
+      await fundJob(parseInt(id), fundAmount);
+      setSuccess('Job funded successfully!');
+      setFundAmount('');
+      await loadJob();
+    } catch (error) {
+      console.error('Error funding job:', error);
+      setError(error.message || 'Failed to fund job');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleSubmitWork = async () => {
+    if (!deliverableFile) {
+      setError('Please select a file to upload');
+      return;
+    }
+
+    setActionLoading(true);
+    setError('');
+    setSuccess('');
+
+    try {
+      // Upload deliverable to IPFS
+      const uploadResult = await uploadToIPFS(deliverableFile);
+      const deliverableURI = uploadResult.data.uri;
+
+      // Submit work to smart contract
+      await submitWork(parseInt(id), deliverableURI);
+
+      // Update backend
+      await updateJobStatus(id, {
+        status: 'Submitted',
+        deliverableURI,
+      });
+
+      setSuccess('Work submitted successfully!');
+      setDeliverableFile(null);
+      await loadJob();
+    } catch (error) {
+      console.error('Error submitting work:', error);
+      setError(error.message || 'Failed to submit work');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleApprove = async () => {
+    setActionLoading(true);
+    setError('');
+    setSuccess('');
+
+    try {
+      await approveWork(parseInt(id));
+
+      // Update backend
+      await updateJobStatus(id, { status: 'Approved' });
+
+      setSuccess('Work approved! Payment released to freelancer.');
+      await loadJob();
+    } catch (error) {
+      console.error('Error approving work:', error);
+      setError(error.message || 'Failed to approve work');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleCancel = async () => {
+    if (!window.confirm('Are you sure you want to cancel this job?')) {
+      return;
+    }
+
+    setActionLoading(true);
+    setError('');
+    setSuccess('');
+
+    try {
+      await cancelJob(parseInt(id));
+
+      // Update backend
+      await updateJobStatus(id, { status: 'Cancelled' });
+
+      setSuccess('Job cancelled successfully!');
+      await loadJob();
+    } catch (error) {
+      console.error('Error cancelling job:', error);
+      setError(error.message || 'Failed to cancel job');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  if (loading) {
+    return <div className="loading">Loading job details...</div>;
+  }
+
+  if (!job) {
+    return <div className="error">Job not found</div>;
+  }
+
+  const isClient = account && account.toLowerCase() === job.client.toLowerCase();
+  const isFreelancer = account && account.toLowerCase() === job.freelancer.toLowerCase();
+  const stateName = getStateName(job.state);
+
+  return (
+    <div>
+      <div className="card">
+        <h2>Job Details</h2>
+        {error && <div className="error">{error}</div>}
+        {success && <div className="success">{success}</div>}
+
+        <div style={{ marginBottom: '20px' }}>
+          <strong>Job ID:</strong> {job.jobId}
+        </div>
+
+        <div style={{ marginBottom: '20px' }}>
+          <strong>Status:</strong>{' '}
+          <span className={`status-badge status-${stateName.toLowerCase()}`}>
+            {stateName}
+          </span>
+        </div>
+
+        {metadata && (
+          <>
+            <div style={{ marginBottom: '20px' }}>
+              <strong>Title:</strong> {metadata.title}
+            </div>
+            <div style={{ marginBottom: '20px' }}>
+              <strong>Description:</strong>
+              <p style={{ marginTop: '8px' }}>{metadata.description}</p>
+            </div>
+          </>
+        )}
+
+        <div style={{ marginBottom: '20px' }}>
+          <strong>Client:</strong> {job.client}
+        </div>
+        <div style={{ marginBottom: '20px' }}>
+          <strong>Freelancer:</strong> {job.freelancer}
+        </div>
+        <div style={{ marginBottom: '20px' }}>
+          <strong>Amount:</strong> {formatETH(job.amount)} ETH
+        </div>
+
+        {job.deliverableURI && (
+          <div style={{ marginBottom: '20px' }}>
+            <strong>Deliverable:</strong>{' '}
+            <a href={job.deliverableURI} target="_blank" rel="noopener noreferrer">
+              View Deliverable
+            </a>
+          </div>
+        )}
+      </div>
+
+      {/* Client Actions */}
+      {isClient && (
+        <div className="card">
+          <h3>Client Actions</h3>
+
+          {job.state === 0 && (
+            <div>
+              <label htmlFor="fundAmount">Fund Amount (ETH)</label>
+              <input
+                type="number"
+                id="fundAmount"
+                step="0.001"
+                min="0"
+                value={fundAmount}
+                onChange={(e) => setFundAmount(e.target.value)}
+                placeholder="0.1"
+              />
+              <button
+                className="btn btn-primary"
+                onClick={handleFund}
+                disabled={actionLoading || !fundAmount}
+              >
+                {actionLoading ? 'Funding...' : 'Fund Job'}
+              </button>
+            </div>
+          )}
+
+          {job.state === 2 && (
+            <button
+              className="btn btn-success"
+              onClick={handleApprove}
+              disabled={actionLoading}
+            >
+              {actionLoading ? 'Approving...' : 'Approve Work'}
+            </button>
+          )}
+
+          {(job.state === 0 || job.state === 1) && (
+            <button
+              className="btn btn-danger"
+              onClick={handleCancel}
+              disabled={actionLoading}
+            >
+              {actionLoading ? 'Cancelling...' : 'Cancel Job'}
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Freelancer Actions */}
+      {isFreelancer && job.state === 1 && (
+        <div className="card">
+          <h3>Freelancer Actions</h3>
+          <div>
+            <label htmlFor="deliverableFile">Upload Deliverable</label>
+            <input
+              type="file"
+              id="deliverableFile"
+              onChange={(e) => setDeliverableFile(e.target.files[0])}
+            />
+            <button
+              className="btn btn-primary"
+              onClick={handleSubmitWork}
+              disabled={actionLoading || !deliverableFile}
+            >
+              {actionLoading ? 'Submitting...' : 'Submit Work'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!isClient && !isFreelancer && account && (
+        <div className="card">
+          <p>You are not the client or freelancer for this job.</p>
+        </div>
+      )}
+
+      {!account && (
+        <div className="card">
+          <p>Please connect your wallet to interact with this job.</p>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default JobDetails;
+
