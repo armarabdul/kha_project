@@ -42,31 +42,135 @@ const getSigner = async () => {
 export const postJob = async (freelancerAddress, metadataURI) => {
   const contract = await getContract(await getSigner());
   const tx = await contract.postJob(freelancerAddress, metadataURI);
-  return tx.wait();
+  // Return transaction object, not receipt (caller will await tx.wait())
+  return tx;
+};
+
+// Helper function to extract jobId from receipt - ROBUST VERSION
+export const extractJobIdFromReceipt = (receipt, contract) => {
+  if (!receipt || !contract) {
+    console.error("❌ extractJobIdFromReceipt: Missing receipt or contract");
+    return null;
+  }
+
+  console.log("🔍 Extracting jobId from receipt...");
+  console.log("Receipt:", receipt);
+  console.log("Receipt logs:", receipt.logs);
+  console.log("Receipt logs length:", receipt.logs?.length);
+  console.log("Contract address:", CONTRACT_ADDRESS);
+
+  if (!receipt.logs || receipt.logs.length === 0) {
+    console.error("❌ No logs in receipt");
+    return null;
+  }
+
+  try {
+    // Get the JobPosted event definition from ABI
+    const jobPostedEvent = contract.interface.getEvent('JobPosted');
+    const eventTopicHash = jobPostedEvent.topicHash;
+    
+    console.log("JobPosted event topic hash:", eventTopicHash);
+
+    // Filter logs by contract address and event signature
+    for (const log of receipt.logs) {
+      // Check if log is from our contract
+      const logAddress = log.address?.toLowerCase() || log.address;
+      const contractAddressLower = CONTRACT_ADDRESS.toLowerCase();
+      
+      if (logAddress !== contractAddressLower) {
+        console.log(`Skipping log from different address: ${logAddress}`);
+        continue;
+      }
+
+      // Check if this log matches JobPosted event signature (first topic)
+      if (log.topics && log.topics.length > 0 && log.topics[0] === eventTopicHash) {
+        console.log("✅ Found JobPosted event log:", log);
+        
+        try {
+          // Parse the log using contract interface
+          const parsed = contract.interface.parseLog({
+            topics: log.topics,
+            data: log.data || '0x'
+          });
+          
+          console.log("Parsed event:", parsed);
+          
+          if (parsed && parsed.name === 'JobPosted') {
+            // Extract jobId - it's the first indexed parameter (args[0])
+            // In ethers v6, args can be accessed by index or name
+            let jobId = null;
+            
+            if (parsed.args && parsed.args.length > 0) {
+              // Try accessing by index first (most reliable)
+              jobId = parsed.args[0]?.toString();
+              console.log("Extracted jobId from args[0]:", jobId);
+            }
+            
+            // Fallback: try accessing by name
+            if (!jobId && parsed.args?.jobId) {
+              jobId = parsed.args.jobId.toString();
+              console.log("Extracted jobId from args.jobId:", jobId);
+            }
+            
+            if (jobId) {
+              console.log("✅ Successfully extracted jobId:", jobId);
+              return jobId;
+            } else {
+              console.error("❌ Could not extract jobId from parsed args:", parsed.args);
+            }
+          }
+        } catch (parseError) {
+          console.error("❌ Error parsing log:", parseError);
+          console.error("Log topics:", log.topics);
+          console.error("Log data:", log.data);
+        }
+      } else {
+        console.log("Log does not match JobPosted signature. Topic[0]:", log.topics?.[0]);
+      }
+    }
+    
+    console.error("❌ JobPosted event not found in receipt logs");
+    console.error("Available logs:", receipt.logs.map((l, i) => ({
+      index: i,
+      address: l.address,
+      topics: l.topics,
+      topic0: l.topics?.[0]
+    })));
+    
+  } catch (error) {
+    console.error("❌ Error extracting jobId:", error);
+    console.error("Error stack:", error.stack);
+  }
+  
+  return null;
 };
 
 export const fundJob = async (jobId, amount) => {
   const contract = await getContract(await getSigner());
   const tx = await contract.fundJob(jobId, { value: parseETH(amount) });
-  return tx.wait();
+  // Return transaction object for tracking
+  return tx;
 };
 
 export const submitWork = async (jobId, deliverableURI) => {
   const contract = await getContract(await getSigner());
   const tx = await contract.submitWork(jobId, deliverableURI);
-  return tx.wait();
+  // Return transaction object for tracking
+  return tx;
 };
 
 export const approveWork = async (jobId) => {
   const contract = await getContract(await getSigner());
   const tx = await contract.approveWork(jobId);
-  return tx.wait();
+  // Return transaction object for tracking
+  return tx;
 };
 
 export const cancelJob = async (jobId) => {
   const contract = await getContract(await getSigner());
   const tx = await contract.cancelJob(jobId);
-  return tx.wait();
+  // Return transaction object for tracking
+  return tx;
 };
 
 // Views
@@ -96,6 +200,18 @@ export const getFreelancerJobs = async (freelancerAddress) => {
   const contract = await getContract(await getSigner());
   const jobIds = await contract.getFreelancerJobs(freelancerAddress);
   return jobIds.map((id) => Number(id));
+};
+
+export const getContractBalance = async () => {
+  const contract = await getContract(await getSigner());
+  const balance = await contract.getContractBalance();
+  return balance;
+};
+
+export const getJobCount = async () => {
+  const contract = await getContract(await getSigner());
+  const count = await contract.getJobCount();
+  return Number(count);
 };
 
 // Wallet helpers

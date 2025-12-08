@@ -1,62 +1,84 @@
 import { useState, useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, Link, useLocation } from 'react-router-dom';
-import ConnectWallet from './components/ConnectWallet';
+import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { TransactionProvider } from './contexts/TransactionContext';
+import { AccountProvider } from './contexts/AccountContext';
+import ErrorBoundary from './components/ErrorBoundary';
+import Navbar from './components/Navbar';
+import Sidebar from './components/Sidebar';
+import TransactionToast from './components/TransactionToast';
+import Footer from './components/Footer';
+import NameModal from './components/NameModal';
+import Dashboard from './pages/Dashboard';
 import PostJob from './pages/PostJob';
 import JobList from './pages/JobList';
 import JobDetails from './pages/JobDetails';
-import { getCurrentAccount } from './utils/contract';
 import './App.css';
 
-const NavLink = ({ to, label }) => {
-  const location = useLocation();
-  const isActive = location.pathname === to;
-  return (
-    <Link className={`nav-link ${isActive ? 'nav-link-active' : ''}`} to={to}>
-      {label}
-    </Link>
-  );
-};
-
 function App() {
-  const [account, setAccount] = useState(null);
-
-  useEffect(() => {
-    checkConnection();
-  }, []);
-
-  const checkConnection = async () => {
-    const currentAccount = await getCurrentAccount();
-    if (currentAccount) {
-      setAccount(currentAccount);
+  const [sidebarOpen, setSidebarOpen] = useState(() => {
+    // On desktop (lg), sidebar should be open by default
+    // On mobile, closed by default
+    if (typeof window !== 'undefined') {
+      const isDesktop = window.innerWidth >= 1024;
+      const saved = localStorage.getItem('sidebarOpen');
+      if (saved !== null) {
+        return JSON.parse(saved);
+      }
+      return isDesktop; // Open on desktop, closed on mobile
     }
-  };
+    return false;
+  });
+
+  // Sync sidebar state with localStorage
+  useEffect(() => {
+    localStorage.setItem('sidebarOpen', JSON.stringify(sidebarOpen));
+  }, [sidebarOpen]);
+
+  // Handle ESC key to close sidebar
+  useEffect(() => {
+    const handleEscape = (e) => {
+      if (e.key === 'Escape' && sidebarOpen) {
+        setSidebarOpen(false);
+      }
+    };
+    document.addEventListener('keydown', handleEscape);
+    return () => document.removeEventListener('keydown', handleEscape);
+  }, [sidebarOpen]);
 
   return (
-    <Router>
-      <div className="App">
-        <header className="navbar">
-          <div className="nav-inner">
-            <Link to="/" className="brand">
-              <span role="img" aria-label="logo">🚀</span>
-              Freelance Platform
-            </Link>
-            <div className="nav-links">
-              <NavLink to="/" label="Jobs" />
-              <NavLink to="/post" label="Post Job" />
-              <ConnectWallet onConnect={setAccount} />
-            </div>
-          </div>
-        </header>
+    <ErrorBoundary>
+      <AccountProvider>
+        <TransactionProvider>
+          <Router>
+            <div className="min-h-screen bg-gradient-to-br from-cream-50 via-white to-cream-100 flex flex-col">
+              <Navbar onMenuToggle={() => setSidebarOpen(!sidebarOpen)} />
+              
+              <div className="flex flex-1 overflow-hidden">
+                <Sidebar
+                  isOpen={sidebarOpen}
+                  onClose={() => setSidebarOpen(false)}
+                />
+                
+                <main className="flex-1 lg:ml-0 overflow-y-auto">
+                  <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                    <Routes>
+                      <Route path="/" element={<Dashboard />} />
+                      <Route path="/jobs" element={<JobList />} />
+                      <Route path="/post" element={<PostJob />} />
+                      <Route path="/job/:id" element={<JobDetails />} />
+                    </Routes>
+                  </div>
+                </main>
+              </div>
 
-        <main className="layout">
-          <Routes>
-            <Route path="/" element={<JobList account={account} />} />
-            <Route path="/post" element={<PostJob account={account} />} />
-            <Route path="/job/:id" element={<JobDetails account={account} />} />
-          </Routes>
-        </main>
-      </div>
-    </Router>
+              <Footer />
+              <TransactionToast />
+              <NameModal />
+            </div>
+          </Router>
+        </TransactionProvider>
+      </AccountProvider>
+    </ErrorBoundary>
   );
 }
 

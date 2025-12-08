@@ -1,10 +1,18 @@
 import { useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
-import { getJob, fundJob, submitWork, approveWork, cancelJob, formatETH, getStateName } from '../utils/contract';
+import { useParams, useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import { getJob, fundJob, submitWork, approveWork, cancelJob, formatETH, getStateName, formatAddress } from '../utils/contract';
 import { getJob as getJobMetadata, updateJobStatus, uploadToIPFS } from '../utils/api';
+import { useAccount } from '../contexts/AccountContext';
+import { useTransactions } from '../contexts/TransactionContext';
+import { JOB_STATES, IPFS_GATEWAY, BLOCK_EXPLORER } from '../utils/constants';
+import SkeletonLoader from '../components/SkeletonLoader';
 
-const JobDetails = ({ account }) => {
+const JobDetails = () => {
   const { id } = useParams();
+  const navigate = useNavigate();
+  const { account } = useAccount();
+  const { addTransaction, updateTransaction } = useTransactions();
   const [job, setJob] = useState(null);
   const [metadata, setMetadata] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -41,6 +49,29 @@ const JobDetails = ({ account }) => {
     }
   };
 
+  const handleShare = async () => {
+    const url = window.location.href;
+    try {
+      await navigator.clipboard.writeText(url);
+      setSuccess('Link copied to clipboard!');
+      setTimeout(() => setSuccess(''), 3000);
+    } catch (error) {
+      console.error('Failed to copy:', error);
+    }
+  };
+
+  const handleCopyMetadataURI = async () => {
+    if (job?.metadataURI) {
+      try {
+        await navigator.clipboard.writeText(job.metadataURI);
+        setSuccess('Metadata URI copied to clipboard!');
+        setTimeout(() => setSuccess(''), 3000);
+      } catch (error) {
+        console.error('Failed to copy:', error);
+      }
+    }
+  };
+
   const handleFund = async () => {
     if (!fundAmount || parseFloat(fundAmount) <= 0) {
       setError('Please enter a valid amount');
@@ -52,7 +83,20 @@ const JobDetails = ({ account }) => {
     setSuccess('');
 
     try {
-      await fundJob(parseInt(id), fundAmount);
+      const tx = await fundJob(parseInt(id), fundAmount);
+      const txId = addTransaction({
+        hash: tx.hash,
+        type: 'Fund Job',
+        message: 'Funding job...',
+        status: 'pending',
+      });
+
+      const receipt = await tx.wait();
+      updateTransaction(txId, {
+        status: 'success',
+        message: 'Job funded successfully!',
+      });
+
       setSuccess('Job funded successfully!');
       setFundAmount('');
       await loadJob();
@@ -80,7 +124,19 @@ const JobDetails = ({ account }) => {
       const deliverableURI = uploadResult.data.uri;
 
       // Submit work to smart contract
-      await submitWork(parseInt(id), deliverableURI);
+      const tx = await submitWork(parseInt(id), deliverableURI);
+      const txId = addTransaction({
+        hash: tx.hash,
+        type: 'Submit Work',
+        message: 'Submitting work...',
+        status: 'pending',
+      });
+
+      const receipt = await tx.wait();
+      updateTransaction(txId, {
+        status: 'success',
+        message: 'Work submitted successfully!',
+      });
 
       // Update backend
       await updateJobStatus(id, {
@@ -105,7 +161,19 @@ const JobDetails = ({ account }) => {
     setSuccess('');
 
     try {
-      await approveWork(parseInt(id));
+      const tx = await approveWork(parseInt(id));
+      const txId = addTransaction({
+        hash: tx.hash,
+        type: 'Approve Work',
+        message: 'Approving work...',
+        status: 'pending',
+      });
+
+      const receipt = await tx.wait();
+      updateTransaction(txId, {
+        status: 'success',
+        message: 'Work approved! Payment released.',
+      });
 
       // Update backend
       await updateJobStatus(id, { status: 'Approved' });
@@ -130,7 +198,19 @@ const JobDetails = ({ account }) => {
     setSuccess('');
 
     try {
-      await cancelJob(parseInt(id));
+      const tx = await cancelJob(parseInt(id));
+      const txId = addTransaction({
+        hash: tx.hash,
+        type: 'Cancel Job',
+        message: 'Cancelling job...',
+        status: 'pending',
+      });
+
+      const receipt = await tx.wait();
+      updateTransaction(txId, {
+        status: 'success',
+        message: 'Job cancelled successfully!',
+      });
 
       // Update backend
       await updateJobStatus(id, { status: 'Cancelled' });
@@ -146,160 +226,308 @@ const JobDetails = ({ account }) => {
   };
 
   if (loading) {
-    return <div className="loading">Loading job details...</div>;
+    return <SkeletonLoader count={1} />;
   }
 
   if (!job) {
-    return <div className="error">Job not found</div>;
+    return (
+      <div className="card text-center py-12">
+        <h2 className="text-2xl font-bold mb-4">Job Not Found</h2>
+        <p className="text-neutral-600 mb-6">The job you're looking for doesn't exist.</p>
+        <button onClick={() => navigate('/jobs')} className="btn btn-primary">
+          Back to Jobs
+        </button>
+      </div>
+    );
   }
 
   const isClient = account && account.toLowerCase() === job.client.toLowerCase();
   const isFreelancer = account && account.toLowerCase() === job.freelancer.toLowerCase();
   const stateName = getStateName(job.state);
+  const stateInfo = JOB_STATES[job.state] || { icon: '📋', color: 'neutral' };
+
+  // Extract CID from IPFS URI
+  const getIPFSLink = (uri) => {
+    if (!uri) return null;
+    const cid = uri.replace('ipfs://', '');
+    return `${IPFS_GATEWAY}${cid}`;
+  };
 
   return (
-    <div className="section">
-      <div className="card section">
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between">
         <div>
-          <h2>Job Details</h2>
-          <p className="muted">Review on-chain data and off-chain metadata.</p>
+          <h1 className="text-3xl font-bold text-neutral-900 mb-2">
+            {metadata?.title || `Job #${job.jobId}`}
+          </h1>
+          <div className="flex items-center gap-3">
+            <span className={`status-badge status-${stateName.toLowerCase()}`}>
+              {stateInfo.icon} {stateName}
+            </span>
+            <span className="text-sm text-neutral-500">Job #{job.jobId}</span>
+          </div>
         </div>
-        {error && <div className="error">{error}</div>}
-        {success && <div className="success">{success}</div>}
+        <button
+          onClick={handleShare}
+          className="btn btn-secondary"
+          aria-label="Share job"
+        >
+          🔗 Share
+        </button>
+      </div>
 
-        <div className="grid">
-          <div className="section">
-            <div className="job-meta">
-              <span className={`status-badge status-${stateName.toLowerCase()}`}>{stateName}</span>
-              <span className="muted">Job #{job.jobId}</span>
-            </div>
-            {metadata && (
-              <div className="section">
+      {error && (
+        <div className="card bg-red-50 border-red-200 text-red-800">
+          {error}
+        </div>
+      )}
+      
+      {success && (
+        <div className="card bg-green-50 border-green-200 text-green-800">
+          {success}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Main Content */}
+        <div className="lg:col-span-2 space-y-6">
+          {/* Metadata */}
+          {metadata && (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="card"
+            >
+              <h2 className="text-xl font-bold mb-4">Job Description</h2>
+              <div className="space-y-4">
                 <div>
-                  <div className="label">Title</div>
-                  <div>{metadata.title}</div>
+                  <h3 className="font-semibold text-neutral-700 mb-2">Title</h3>
+                  <p className="text-neutral-900">{metadata.title}</p>
                 </div>
                 <div>
-                  <div className="label">Description</div>
-                  <p className="muted" style={{ whiteSpace: 'pre-line' }}>{metadata.description}</p>
+                  <h3 className="font-semibold text-neutral-700 mb-2">Description</h3>
+                  <p className="text-neutral-600 whitespace-pre-line">{metadata.description}</p>
                 </div>
+                {metadata.attachment && (
+                  <div>
+                    <h3 className="font-semibold text-neutral-700 mb-2">Attachment</h3>
+                    <a
+                      href={getIPFSLink(metadata.attachment)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-primary-600 hover:underline"
+                    >
+                      View Attachment on IPFS →
+                    </a>
+                  </div>
+                )}
               </div>
-            )}
-            <div className="section">
-              <div><span className="label">Client</span><div className="muted">{job.client}</div></div>
-              <div><span className="label">Freelancer</span><div className="muted">{job.freelancer}</div></div>
-              <div><span className="label">Amount</span><div><strong>{formatETH(job.amount)} ETH</strong></div></div>
+            </motion.div>
+          )}
+
+          {/* Contract Details */}
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.1 }}
+            className="card"
+          >
+            <h2 className="text-xl font-bold mb-4">Contract Details</h2>
+            <div className="space-y-3">
+              <div className="flex justify-between py-2 border-b border-neutral-200">
+                <span className="text-neutral-600">Client</span>
+                <span className="font-mono text-sm">{formatAddress(job.client)}</span>
+              </div>
+              <div className="flex justify-between py-2 border-b border-neutral-200">
+                <span className="text-neutral-600">Freelancer</span>
+                <span className="font-mono text-sm">{formatAddress(job.freelancer)}</span>
+              </div>
+              <div className="flex justify-between py-2 border-b border-neutral-200">
+                <span className="text-neutral-600">Amount</span>
+                <span className="font-bold text-primary-600">{formatETH(job.amount)} ETH</span>
+              </div>
+              <div className="flex justify-between py-2 border-b border-neutral-200">
+                <span className="text-neutral-600">Status</span>
+                <span className={`status-badge status-${stateName.toLowerCase()}`}>
+                  {stateName}
+                </span>
+              </div>
+              {job.metadataURI && (
+                <div className="pt-2">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-neutral-600">Metadata URI</span>
+                    <button
+                      onClick={handleCopyMetadataURI}
+                      className="text-sm text-primary-600 hover:underline"
+                    >
+                      Copy
+                    </button>
+                  </div>
+                  <a
+                    href={getIPFSLink(job.metadataURI)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs font-mono text-primary-600 hover:underline break-all block"
+                  >
+                    View on IPFS →
+                  </a>
+                </div>
+              )}
               {job.deliverableURI && (
-                <div>
-                  <span className="label">Deliverable</span>
-                  <div><a href={job.deliverableURI} target="_blank" rel="noopener noreferrer">View Deliverable</a></div>
+                <div className="pt-2">
+                  <span className="text-neutral-600 block mb-2">Deliverable</span>
+                  <a
+                    href={getIPFSLink(job.deliverableURI)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-primary-600 hover:underline"
+                  >
+                    View Deliverable on IPFS →
+                  </a>
                 </div>
               )}
             </div>
-          </div>
+          </motion.div>
         </div>
-      </div>
 
-      {/* Client Actions */}
-      {isClient && (
-        <div className="card section">
-          <h3>Client Actions</h3>
-          <div className="section">
-            {job.state === 0 && (
-              <div className="section">
-                <div className="field">
-                  <label className="label" htmlFor="fundAmount">Fund Amount (ETH)</label>
-                  <input
-                    className="input"
-                    type="number"
-                    id="fundAmount"
-                    step="0.001"
-                    min="0"
-                    value={fundAmount}
-                    onChange={(e) => setFundAmount(e.target.value)}
-                    placeholder="0.1"
-                  />
-                </div>
-                <div className="action-row">
+        {/* Action Panel */}
+        <div className="lg:col-span-1">
+          <motion.div
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.2 }}
+            className="card sticky top-24"
+          >
+            <h2 className="text-xl font-bold mb-4">Actions</h2>
+            
+            {isClient && (
+              <div className="space-y-4">
+                {job.state === 0 && (
+                  <div>
+                    <label htmlFor="fundAmount" className="label mb-2 block">
+                      Fund Amount (ETH)
+                    </label>
+                    <input
+                      className="input mb-3"
+                      type="number"
+                      id="fundAmount"
+                      step="0.001"
+                      min="0"
+                      value={fundAmount}
+                      onChange={(e) => setFundAmount(e.target.value)}
+                      placeholder="0.1"
+                      aria-required="true"
+                    />
+                    <button
+                      className="btn btn-primary w-full"
+                      onClick={handleFund}
+                      disabled={actionLoading || !fundAmount}
+                      aria-label="Fund job"
+                    >
+                      {actionLoading ? (
+                        <>
+                          <span className="spinner" />
+                          Funding...
+                        </>
+                      ) : (
+                        '💰 Fund Job'
+                      )}
+                    </button>
+                  </div>
+                )}
+
+                {job.state === 2 && (
                   <button
-                    className="btn btn-primary"
-                    onClick={handleFund}
-                    disabled={actionLoading || !fundAmount}
+                    className="btn btn-success w-full"
+                    onClick={handleApprove}
+                    disabled={actionLoading}
+                    aria-label="Approve work"
                   >
-                    {actionLoading ? <span className="spinner" /> : null}
-                    {actionLoading ? 'Funding...' : 'Fund Job'}
+                    {actionLoading ? (
+                      <>
+                        <span className="spinner" />
+                        Approving...
+                      </>
+                    ) : (
+                      '✅ Approve Work'
+                    )}
+                  </button>
+                )}
+
+                {(job.state === 0 || job.state === 1) && (
+                  <button
+                    className="btn btn-danger w-full"
+                    onClick={handleCancel}
+                    disabled={actionLoading}
+                    aria-label="Cancel job"
+                  >
+                    {actionLoading ? (
+                      <>
+                        <span className="spinner" />
+                        Cancelling...
+                      </>
+                    ) : (
+                      '❌ Cancel Job'
+                    )}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {isFreelancer && job.state === 1 && (
+              <div className="space-y-4">
+                <div>
+                  <label htmlFor="deliverableFile" className="label mb-2 block">
+                    Upload Deliverable
+                  </label>
+                  <input
+                    className="file-input mb-3"
+                    type="file"
+                    id="deliverableFile"
+                    onChange={(e) => setDeliverableFile(e.target.files[0])}
+                    aria-describedby="deliverableFile-help"
+                  />
+                  {deliverableFile && (
+                    <p className="text-sm text-neutral-600 mb-3">
+                      Selected: {deliverableFile.name}
+                    </p>
+                  )}
+                  <button
+                    className="btn btn-primary w-full"
+                    onClick={handleSubmitWork}
+                    disabled={actionLoading || !deliverableFile}
+                    aria-label="Submit work"
+                  >
+                    {actionLoading ? (
+                      <>
+                        <span className="spinner" />
+                        Submitting...
+                      </>
+                    ) : (
+                      '📤 Submit Work'
+                    )}
                   </button>
                 </div>
               </div>
             )}
 
-            {job.state === 2 && (
-              <button
-                className="btn btn-success"
-                onClick={handleApprove}
-                disabled={actionLoading}
-              >
-                {actionLoading ? <span className="spinner" /> : null}
-                {actionLoading ? 'Approving...' : 'Approve Work'}
-              </button>
+            {!isClient && !isFreelancer && account && (
+              <p className="text-neutral-600 text-sm">
+                You are not the client or freelancer for this job.
+              </p>
             )}
 
-            {(job.state === 0 || job.state === 1) && (
-              <button
-                className="btn btn-danger"
-                onClick={handleCancel}
-                disabled={actionLoading}
-              >
-                {actionLoading ? <span className="spinner" /> : null}
-                {actionLoading ? 'Cancelling...' : 'Cancel Job'}
-              </button>
+            {!account && (
+              <p className="text-neutral-600 text-sm">
+                Please connect your wallet to interact with this job.
+              </p>
             )}
-          </div>
+          </motion.div>
         </div>
-      )}
-
-      {/* Freelancer Actions */}
-      {isFreelancer && job.state === 1 && (
-        <div className="card section">
-          <h3>Freelancer Actions</h3>
-          <div className="section">
-            <div className="field">
-              <label className="label" htmlFor="deliverableFile">Upload Deliverable</label>
-              <input
-                className="file-input"
-                type="file"
-                id="deliverableFile"
-                onChange={(e) => setDeliverableFile(e.target.files[0])}
-              />
-            </div>
-            <div className="action-row">
-              <button
-                className="btn btn-primary"
-                onClick={handleSubmitWork}
-                disabled={actionLoading || !deliverableFile}
-              >
-                {actionLoading ? <span className="spinner" /> : null}
-                {actionLoading ? 'Submitting...' : 'Submit Work'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {!isClient && !isFreelancer && account && (
-        <div className="card">
-          <p className="muted">You are not the client or freelancer for this job.</p>
-        </div>
-      )}
-
-      {!account && (
-        <div className="card">
-          <p className="muted">Please connect your wallet to interact with this job.</p>
-        </div>
-      )}
+      </div>
     </div>
   );
 };
 
 export default JobDetails;
-

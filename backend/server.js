@@ -12,6 +12,12 @@ app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+// Request logging middleware
+app.use((req, res, next) => {
+  console.log(`${req.method} ${req.path}`, req.body ? `Body: ${JSON.stringify(req.body).substring(0, 100)}` : '');
+  next();
+});
+
 // Routes
 app.use("/api", jobRoutes);
 
@@ -22,6 +28,19 @@ app.get("/health", (req, res) => {
     message: "Server is running",
     timestamp: new Date().toISOString(),
     ipfsConfigured: !!app.locals.ipfs,
+    ipfsUrl: process.env.IPFS_API_URL || "not set",
+  });
+});
+
+// Global error handler
+app.use((err, req, res, next) => {
+  console.error("❌ Unhandled error:", err);
+  console.error("❌ Stack trace:", err.stack);
+  res.status(500).json({
+    success: false,
+    message: "Internal server error",
+    error: err.message,
+    details: process.env.NODE_ENV === "development" ? err.stack : undefined,
   });
 });
 
@@ -31,24 +50,25 @@ app.get("/health", (req, res) => {
     // Initialize IPFS client using dynamic import (ESM module)
     if (process.env.IPFS_API_URL) {
       console.log("📦 Initializing IPFS client...");
+      console.log("📡 IPFS_API_URL:", process.env.IPFS_API_URL);
+      
       const ipfsModule = await import("ipfs-http-client");
       const { create } = ipfsModule;
       
-      // Configure IPFS client with authentication if provided
-      const ipfsConfig = { url: process.env.IPFS_API_URL };
-      
-      // Add Infura authentication if credentials are provided
-      if (process.env.IPFS_PROJECT_ID && process.env.IPFS_PROJECT_SECRET) {
-        ipfsConfig.headers = {
-          authorization: `Basic ${Buffer.from(
-            `${process.env.IPFS_PROJECT_ID}:${process.env.IPFS_PROJECT_SECRET}`
-          ).toString("base64")}`,
-        };
-      }
-      
-      const ipfs = create(ipfsConfig);
+      // Configure IPFS client - use ONLY local IPFS node
+      const ipfs = create({ url: process.env.IPFS_API_URL });
       app.locals.ipfs = ipfs;
-      console.log("✅ IPFS client initialized");
+      
+      // Test IPFS connection
+      try {
+        const testResult = await ipfs.version();
+        console.log("✅ IPFS client initialized");
+        console.log("✅ IPFS version:", testResult.version);
+        console.log("✅ IPFS connected to:", process.env.IPFS_API_URL);
+      } catch (testError) {
+        console.error("⚠️  IPFS client created but connection test failed:", testError.message);
+        console.error("⚠️  Ensure IPFS daemon is running at:", process.env.IPFS_API_URL);
+      }
     } else {
       console.log("⚠️  IPFS_API_URL not set - IPFS features will be disabled");
       app.locals.ipfs = null;
@@ -56,6 +76,7 @@ app.get("/health", (req, res) => {
 
     // MongoDB connection
     const MONGODB_URI = process.env.MONGODB_URI || "mongodb://localhost:27017/freelance-platform";
+    console.log("📦 Connecting to MongoDB:", MONGODB_URI.replace(/\/\/.*@/, '//***@'));
 
     await mongoose.connect(MONGODB_URI);
     console.log("✅ Connected to MongoDB");
@@ -67,6 +88,8 @@ app.get("/health", (req, res) => {
       console.log(`🚀 Server running on port ${PORT}`);
       console.log(`📡 Health check: http://localhost:${PORT}/health`);
       console.log(`📝 API endpoints: http://localhost:${PORT}/api`);
+      console.log(`📤 Upload endpoint: http://localhost:${PORT}/api/upload`);
+      console.log(`📝 Metadata endpoint: http://localhost:${PORT}/api/metadata`);
     });
 
     // Graceful shutdown
@@ -80,6 +103,7 @@ app.get("/health", (req, res) => {
     });
   } catch (error) {
     console.error("❌ Error starting server:", error);
+    console.error("❌ Stack trace:", error.stack);
     process.exit(1);
   }
 })();
