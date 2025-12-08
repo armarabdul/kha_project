@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { getJob, fundJob, submitWork, approveWork, cancelJob, formatETH, getStateName } from '../utils/contract';
-import { getJob as getJobMetadata, updateJobStatus, uploadToIPFS, createMetadata } from '../utils/api';
+import { getJob as getJobMetadata, updateJobStatus, uploadToIPFS } from '../utils/api';
 
 const JobDetails = ({ account }) => {
   const { id } = useParams();
@@ -158,135 +158,143 @@ const JobDetails = ({ account }) => {
   const stateName = getStateName(job.state);
 
   return (
-    <div>
-      <div className="card">
-        <h2>Job Details</h2>
+    <div className="section">
+      <div className="card section">
+        <div>
+          <h2>Job Details</h2>
+          <p className="muted">Review on-chain data and off-chain metadata.</p>
+        </div>
         {error && <div className="error">{error}</div>}
         {success && <div className="success">{success}</div>}
 
-        <div style={{ marginBottom: '20px' }}>
-          <strong>Job ID:</strong> {job.jobId}
-        </div>
-
-        <div style={{ marginBottom: '20px' }}>
-          <strong>Status:</strong>{' '}
-          <span className={`status-badge status-${stateName.toLowerCase()}`}>
-            {stateName}
-          </span>
-        </div>
-
-        {metadata && (
-          <>
-            <div style={{ marginBottom: '20px' }}>
-              <strong>Title:</strong> {metadata.title}
+        <div className="grid">
+          <div className="section">
+            <div className="job-meta">
+              <span className={`status-badge status-${stateName.toLowerCase()}`}>{stateName}</span>
+              <span className="muted">Job #{job.jobId}</span>
             </div>
-            <div style={{ marginBottom: '20px' }}>
-              <strong>Description:</strong>
-              <p style={{ marginTop: '8px' }}>{metadata.description}</p>
+            {metadata && (
+              <div className="section">
+                <div>
+                  <div className="label">Title</div>
+                  <div>{metadata.title}</div>
+                </div>
+                <div>
+                  <div className="label">Description</div>
+                  <p className="muted" style={{ whiteSpace: 'pre-line' }}>{metadata.description}</p>
+                </div>
+              </div>
+            )}
+            <div className="section">
+              <div><span className="label">Client</span><div className="muted">{job.client}</div></div>
+              <div><span className="label">Freelancer</span><div className="muted">{job.freelancer}</div></div>
+              <div><span className="label">Amount</span><div><strong>{formatETH(job.amount)} ETH</strong></div></div>
+              {job.deliverableURI && (
+                <div>
+                  <span className="label">Deliverable</span>
+                  <div><a href={job.deliverableURI} target="_blank" rel="noopener noreferrer">View Deliverable</a></div>
+                </div>
+              )}
             </div>
-          </>
-        )}
-
-        <div style={{ marginBottom: '20px' }}>
-          <strong>Client:</strong> {job.client}
-        </div>
-        <div style={{ marginBottom: '20px' }}>
-          <strong>Freelancer:</strong> {job.freelancer}
-        </div>
-        <div style={{ marginBottom: '20px' }}>
-          <strong>Amount:</strong> {formatETH(job.amount)} ETH
-        </div>
-
-        {job.deliverableURI && (
-          <div style={{ marginBottom: '20px' }}>
-            <strong>Deliverable:</strong>{' '}
-            <a href={job.deliverableURI} target="_blank" rel="noopener noreferrer">
-              View Deliverable
-            </a>
           </div>
-        )}
+        </div>
       </div>
 
       {/* Client Actions */}
       {isClient && (
-        <div className="card">
+        <div className="card section">
           <h3>Client Actions</h3>
+          <div className="section">
+            {job.state === 0 && (
+              <div className="section">
+                <div className="field">
+                  <label className="label" htmlFor="fundAmount">Fund Amount (ETH)</label>
+                  <input
+                    className="input"
+                    type="number"
+                    id="fundAmount"
+                    step="0.001"
+                    min="0"
+                    value={fundAmount}
+                    onChange={(e) => setFundAmount(e.target.value)}
+                    placeholder="0.1"
+                  />
+                </div>
+                <div className="action-row">
+                  <button
+                    className="btn btn-primary"
+                    onClick={handleFund}
+                    disabled={actionLoading || !fundAmount}
+                  >
+                    {actionLoading ? <span className="spinner" /> : null}
+                    {actionLoading ? 'Funding...' : 'Fund Job'}
+                  </button>
+                </div>
+              </div>
+            )}
 
-          {job.state === 0 && (
-            <div>
-              <label htmlFor="fundAmount">Fund Amount (ETH)</label>
-              <input
-                type="number"
-                id="fundAmount"
-                step="0.001"
-                min="0"
-                value={fundAmount}
-                onChange={(e) => setFundAmount(e.target.value)}
-                placeholder="0.1"
-              />
+            {job.state === 2 && (
               <button
-                className="btn btn-primary"
-                onClick={handleFund}
-                disabled={actionLoading || !fundAmount}
+                className="btn btn-success"
+                onClick={handleApprove}
+                disabled={actionLoading}
               >
-                {actionLoading ? 'Funding...' : 'Fund Job'}
+                {actionLoading ? <span className="spinner" /> : null}
+                {actionLoading ? 'Approving...' : 'Approve Work'}
               </button>
-            </div>
-          )}
+            )}
 
-          {job.state === 2 && (
-            <button
-              className="btn btn-success"
-              onClick={handleApprove}
-              disabled={actionLoading}
-            >
-              {actionLoading ? 'Approving...' : 'Approve Work'}
-            </button>
-          )}
-
-          {(job.state === 0 || job.state === 1) && (
-            <button
-              className="btn btn-danger"
-              onClick={handleCancel}
-              disabled={actionLoading}
-            >
-              {actionLoading ? 'Cancelling...' : 'Cancel Job'}
-            </button>
-          )}
+            {(job.state === 0 || job.state === 1) && (
+              <button
+                className="btn btn-danger"
+                onClick={handleCancel}
+                disabled={actionLoading}
+              >
+                {actionLoading ? <span className="spinner" /> : null}
+                {actionLoading ? 'Cancelling...' : 'Cancel Job'}
+              </button>
+            )}
+          </div>
         </div>
       )}
 
       {/* Freelancer Actions */}
       {isFreelancer && job.state === 1 && (
-        <div className="card">
+        <div className="card section">
           <h3>Freelancer Actions</h3>
-          <div>
-            <label htmlFor="deliverableFile">Upload Deliverable</label>
-            <input
-              type="file"
-              id="deliverableFile"
-              onChange={(e) => setDeliverableFile(e.target.files[0])}
-            />
-            <button
-              className="btn btn-primary"
-              onClick={handleSubmitWork}
-              disabled={actionLoading || !deliverableFile}
-            >
-              {actionLoading ? 'Submitting...' : 'Submit Work'}
-            </button>
+          <div className="section">
+            <div className="field">
+              <label className="label" htmlFor="deliverableFile">Upload Deliverable</label>
+              <input
+                className="file-input"
+                type="file"
+                id="deliverableFile"
+                onChange={(e) => setDeliverableFile(e.target.files[0])}
+              />
+            </div>
+            <div className="action-row">
+              <button
+                className="btn btn-primary"
+                onClick={handleSubmitWork}
+                disabled={actionLoading || !deliverableFile}
+              >
+                {actionLoading ? <span className="spinner" /> : null}
+                {actionLoading ? 'Submitting...' : 'Submit Work'}
+              </button>
+            </div>
           </div>
         </div>
       )}
 
       {!isClient && !isFreelancer && account && (
         <div className="card">
-          <p>You are not the client or freelancer for this job.</p>
+          <p className="muted">You are not the client or freelancer for this job.</p>
         </div>
       )}
 
       {!account && (
         <div className="card">
-          <p>Please connect your wallet to interact with this job.</p>
+          <p className="muted">Please connect your wallet to interact with this job.</p>
         </div>
       )}
     </div>

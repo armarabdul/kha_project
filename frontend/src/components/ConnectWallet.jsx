@@ -77,8 +77,9 @@ const ConnectWallet = ({ onConnect }) => {
 
   if (account) {
     return (
-      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-        <span>Connected: <strong>{formatAddress(account)}</strong></span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600 }}>
+        <span className="status-badge status-approved" style={{ fontSize: 12 }}>Connected</span>
+        <span className="muted">{formatAddress(account)}</span>
       </div>
     );
   }
@@ -86,6 +87,7 @@ const ConnectWallet = ({ onConnect }) => {
   return (
     <div>
       <button className="btn btn-primary" onClick={handleConnect} disabled={loading}>
+        {loading ? <span className="spinner" /> : null}
         {loading ? 'Connecting...' : 'Connect Wallet'}
       </button>
       {error && <div className="error">{error}</div>}

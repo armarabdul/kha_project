@@ -73,7 +73,7 @@ const JobList = ({ account }) => {
     return (
       <div className="card">
         <h2>My Jobs</h2>
-        <p>Please connect your wallet to view your jobs.</p>
+        <p className="muted">Please connect your wallet to view your jobs.</p>
       </div>
     );
   }
@@ -83,70 +83,74 @@ const JobList = ({ account }) => {
   }
 
   return (
-    <div>
+    <div className="section">
       <div className="card">
-        <h2>My Jobs</h2>
-        
-        <div style={{ marginBottom: '20px' }}>
-          <button
-            className={`btn ${filter === 'all' ? 'btn-primary' : 'btn-secondary'}`}
-            onClick={() => setFilter('all')}
-          >
-            All Jobs
-          </button>
-          <button
-            className={`btn ${filter === 'client' ? 'btn-primary' : 'btn-secondary'}`}
-            onClick={() => setFilter('client')}
-          >
-            As Client
-          </button>
-          <button
-            className={`btn ${filter === 'freelancer' ? 'btn-primary' : 'btn-secondary'}`}
-            onClick={() => setFilter('freelancer')}
-          >
-            As Freelancer
-          </button>
-        </div>
-
-        {error && <div className="error">{error}</div>}
-
-        {jobs.length === 0 ? (
-          <p>No jobs found.</p>
-        ) : (
+        <div className="section">
           <div>
-            {jobs.map((job) => {
-              const stateName = getStateName(job.state);
-              return (
-                <div key={job.jobId} className="card" style={{ marginBottom: '15px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <h2>My Jobs</h2>
+            <p className="muted">Filter by your role and inspect each job’s status.</p>
+          </div>
+
+          <div className="pill-group" style={{ width: 'fit-content' }}>
+            <button
+              className={`pill ${filter === 'all' ? 'active' : ''}`}
+              onClick={() => setFilter('all')}
+            >
+              All Jobs
+            </button>
+            <button
+              className={`pill ${filter === 'client' ? 'active' : ''}`}
+              onClick={() => setFilter('client')}
+            >
+              As Client
+            </button>
+            <button
+              className={`pill ${filter === 'freelancer' ? 'active' : ''}`}
+              onClick={() => setFilter('freelancer')}
+            >
+              As Freelancer
+            </button>
+          </div>
+
+          {error && <div className="error">{error}</div>}
+
+          {jobs.length === 0 ? (
+            <p className="muted">No jobs found.</p>
+          ) : (
+            <div className="grid">
+              {jobs.map((job) => {
+                const stateName = getStateName(job.state);
+                return (
+                  <div key={job.jobId} className="card job-card">
+                    <div className="job-meta">
+                      <span className={`status-badge status-${stateName.toLowerCase()}`}>{stateName}</span>
+                      <span className="muted">Job #{job.jobId}</span>
+                    </div>
                     <div>
-                      <h3>
+                      <h3 style={{ marginBottom: '6px' }}>
                         <Link to={`/job/${job.jobId}`}>
                           {job.metadata?.title || `Job #${job.jobId}`}
                         </Link>
                       </h3>
-                      <p style={{ color: '#6b7280', marginTop: '8px' }}>
-                        {job.metadata?.description?.substring(0, 100) || 'No description'}
-                        {job.metadata?.description?.length > 100 ? '...' : ''}
+                      <p className="muted">
+                        {job.metadata?.description?.substring(0, 110) || 'No description'}
+                        {job.metadata?.description?.length > 110 ? '...' : ''}
                       </p>
-                      <div style={{ marginTop: '12px' }}>
-                        <span className={`status-badge status-${stateName.toLowerCase()}`}>
-                          {stateName}
-                        </span>
-                        <span style={{ marginLeft: '10px' }}>
-                          Amount: {ethers.formatEther(job.amount)} ETH
-                        </span>
-                      </div>
                     </div>
-                    <Link to={`/job/${job.jobId}`}>
-                      <button className="btn btn-primary">View Details</button>
-                    </Link>
+                    <div className="job-meta">
+                      <strong>{ethers.formatEther(job.amount)} ETH</strong>
+                    </div>
+                    <div className="action-row">
+                      <Link to={`/job/${job.jobId}`}>
+                        <button className="btn btn-secondary">View Details</button>
+                      </Link>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

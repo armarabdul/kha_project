@@ -1,11 +1,21 @@
 import { useState, useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, Link } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Link, useLocation } from 'react-router-dom';
 import ConnectWallet from './components/ConnectWallet';
 import PostJob from './pages/PostJob';
 import JobList from './pages/JobList';
 import JobDetails from './pages/JobDetails';
 import { getCurrentAccount } from './utils/contract';
 import './App.css';
+
+const NavLink = ({ to, label }) => {
+  const location = useLocation();
+  const isActive = location.pathname === to;
+  return (
+    <Link className={`nav-link ${isActive ? 'nav-link-active' : ''}`} to={to}>
+      {label}
+    </Link>
+  );
+};
 
 function App() {
   const [account, setAccount] = useState(null);
@@ -24,39 +34,27 @@ function App() {
   return (
     <Router>
       <div className="App">
-        <nav style={{
-          background: 'white',
-          padding: '20px',
-          boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
-          marginBottom: '20px'
-        }}>
-          <div className="container" style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center'
-          }}>
-            <Link to="/" style={{ textDecoration: 'none', color: '#667eea' }}>
-              <h1 style={{ margin: 0 }}>🚀 Freelance Platform</h1>
+        <header className="navbar">
+          <div className="nav-inner">
+            <Link to="/" className="brand">
+              <span role="img" aria-label="logo">🚀</span>
+              Freelance Platform
             </Link>
-            <div style={{ display: 'flex', gap: '20px', alignItems: 'center' }}>
-              <Link to="/" style={{ textDecoration: 'none', color: '#374151' }}>
-                Jobs
-              </Link>
-              <Link to="/post" style={{ textDecoration: 'none', color: '#374151' }}>
-                Post Job
-              </Link>
+            <div className="nav-links">
+              <NavLink to="/" label="Jobs" />
+              <NavLink to="/post" label="Post Job" />
               <ConnectWallet onConnect={setAccount} />
             </div>
           </div>
-        </nav>
+        </header>
 
-        <div className="container">
+        <main className="layout">
           <Routes>
             <Route path="/" element={<JobList account={account} />} />
             <Route path="/post" element={<PostJob account={account} />} />
             <Route path="/job/:id" element={<JobDetails account={account} />} />
           </Routes>
-        </div>
+        </main>
       </div>
     </Router>
   );

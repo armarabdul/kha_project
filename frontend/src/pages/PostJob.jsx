@@ -47,7 +47,11 @@ const PostJob = ({ account }) => {
       let attachmentCID = null;
       if (file) {
         const uploadResult = await uploadToIPFS(file);
-        attachmentCID = uploadResult.data.cid;
+        const uploadData = uploadResult?.data || uploadResult;
+        attachmentCID = uploadData?.cid || uploadData?.data?.cid || null;
+        if (file && !attachmentCID) {
+          throw new Error('File upload failed: missing CID');
+        }
       }
 
       // Create metadata and upload to IPFS
@@ -57,40 +61,50 @@ const PostJob = ({ account }) => {
         attachmentCID,
       });
 
-      const metadataURI = metadataResult.data.metadataURI;
+      const metadataData = metadataResult?.data || metadataResult;
+      const metadataURI =
+        metadataData?.metadataURI ||
+        metadataData?.data?.metadataURI ||
+        null;
+
+      if (!metadataURI) {
+        throw new Error('Metadata creation failed: metadataURI not returned');
+      }
 
       // Post job to smart contract
       const receipt = await postJob(formData.freelancerAddress, metadataURI);
-      
-      // Get job ID from event
-      // postJob already returns the receipt, so we can parse events directly
+
+      // Get job ID from event (supports ethers v6 EventLog or raw logs)
       const contract = await getContract();
-      
-      // Parse logs to find JobPosted event
       let jobId = null;
-      for (const log of receipt.logs) {
+      for (const log of receipt?.logs || []) {
         try {
-          const parsedLog = contract.interface.parseLog(log);
-          if (parsedLog && parsedLog.name === 'JobPosted') {
-            jobId = parsedLog.args.jobId.toString();
+          if (log?.fragment?.name === 'JobPosted' && log?.args?.jobId) {
+            jobId = log.args.jobId.toString();
             break;
           }
-        } catch (e) {
-          // Not our event, continue
+          if (log?.topics && log?.data) {
+            const parsed = contract.interface.parseLog(log);
+            if (parsed?.name === 'JobPosted' && parsed.args?.jobId) {
+              jobId = parsed.args.jobId.toString();
+              break;
+            }
+          }
+        } catch (err) {
+          // ignore non-matching logs
         }
       }
-      
+
       if (!jobId) {
         throw new Error('Failed to get job ID from transaction');
       }
 
       setSuccess(`Job posted successfully! Job ID: ${jobId}`);
-      
+
       // Redirect to job details after 2 seconds
       setTimeout(() => {
         navigate(`/job/${jobId}`);
       }, 2000);
-
     } catch (error) {
       console.error('Error posting job:', error);
       setError(error.message || 'Failed to post job');
@@ -103,72 +117,86 @@ const PostJob = ({ account }) => {
     return (
       <div className="card">
         <h2>Post a Job</h2>
-        <p>Please connect your wallet to post a job.</p>
+        <p className="muted">Please connect your wallet to post a job.</p>
       </div>
     );
   }
 
   return (
     <div className="card">
-      <h2>Post a New Job</h2>
-      
-      {error && <div className="error">{error}</div>}
-      {success && <div className="success">{success}</div>}
-
-      <form onSubmit={handleSubmit}>
+      <div className="section">
         <div>
-          <label htmlFor="freelancerAddress">Freelancer Address *</label>
-          <input
-            type="text"
-            id="freelancerAddress"
-            name="freelancerAddress"
-            value={formData.freelancerAddress}
-            onChange={handleChange}
-            placeholder="0x..."
-            required
-          />
+          <h2>Post a New Job</h2>
+          <p className="muted">Create a job, attach an optional file, and publish to the network.</p>
         </div>
 
-        <div>
-          <label htmlFor="title">Job Title *</label>
-          <input
-            type="text"
-            id="title"
-            name="title"
-            value={formData.title}
-            onChange={handleChange}
-            placeholder="Enter job title"
-            required
-          />
-        </div>
+        {error && <div className="error">{error}</div>}
+        {success && <div className="success">{success}</div>}
 
-        <div>
-          <label htmlFor="description">Description *</label>
-          <textarea
-            id="description"
-            name="description"
-            value={formData.description}
-            onChange={handleChange}
-            placeholder="Describe the job requirements..."
-            required
-          />
-        </div>
+        <form onSubmit={handleSubmit} className="section">
+          <div className="field">
+            <label className="label" htmlFor="freelancerAddress">Freelancer Address *</label>
+            <input
+              className="input"
+              type="text"
+              id="freelancerAddress"
+              name="freelancerAddress"
+              value={formData.freelancerAddress}
+              onChange={handleChange}
+              placeholder="0x..."
+              required
+            />
+          </div>
 
-        <div>
-          <label htmlFor="file">Attachment (Optional)</label>
-          <input
-            type="file"
-            id="file"
-            name="file"
-            onChange={handleFileChange}
-          />
-          <small>Upload any additional files related to the job</small>
-        </div>
+          <div className="field">
+            <label className="label" htmlFor="title">Job Title *</label>
+            <input
+              className="input"
+              type="text"
+              id="title"
+              name="title"
+              value={formData.title}
+              onChange={handleChange}
+              placeholder="Enter job title"
+              required
+            />
+          </div>
 
-        <button type="submit" className="btn btn-primary" disabled={loading}>
-          {loading ? 'Posting Job...' : 'Post Job'}
-        </button>
-      </form>
+          <div className="field">
+            <label className="label" htmlFor="description">Description *</label>
+            <textarea
+              className="textarea"
+              id="description"
+              name="description"
+              value={formData.description}
+              onChange={handleChange}
+              placeholder="Describe the job requirements..."
+              required
+            />
+          </div>
+
+          <div className="field">
+            <label className="label" htmlFor="file">Attachment (Optional)</label>
+            <input
+              className="file-input"
+              type="file"
+              id="file"
+              name="file"
+              onChange={handleFileChange}
+            />
+            <small className="muted">
+              Upload supporting files (images, docs, archives). Optional.
+            </small>
+          </div>
+
+          <div className="form-actions">
+            <button type="submit" className="btn btn-primary" disabled={loading}>
+              {loading ? <span className="spinner" /> : null}
+              {loading ? 'Posting Job...' : 'Post Job'}
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 };
