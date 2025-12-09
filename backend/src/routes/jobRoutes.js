@@ -11,6 +11,20 @@ const {
   uploadToIPFS,
   createMetadata,
 } = require("../controllers/jobController");
+const {
+  createBid,
+  getBidsByJobId,
+  getBidById,
+  withdrawBid,
+  rejectBid,
+  acceptBid,
+  acknowledgeJob,
+} = require("../controllers/bidController");
+const {
+  createReview,
+  getReviewsByJobId,
+  getReviewsByFreelancer,
+} = require("../controllers/reviewController");
 
 // Ensure uploads directory exists
 const uploadsDir = path.join(__dirname, "../../uploads");
@@ -69,6 +83,20 @@ router.get("/jobs/address/:address", getJobsByAddress);
 router.patch("/jobs/:id", updateJobStatus);
 router.post("/upload", upload.single("file"), handleMulterError, uploadToIPFS);
 router.post("/metadata", createMetadata);
+
+// Bid routes
+router.post("/jobs/:jobId/bids", createBid);
+router.get("/jobs/:jobId/bids", getBidsByJobId);
+router.get("/bids/:bidId", getBidById);
+router.patch("/bids/:bidId/withdraw", withdrawBid);
+router.patch("/bids/:bidId/reject", rejectBid);
+router.post("/jobs/:jobId/accept-bid", acceptBid);
+router.post("/jobs/:jobId/acknowledge", acknowledgeJob);
+
+// Review routes
+router.post("/jobs/:jobId/reviews", createReview);
+router.get("/jobs/:jobId/reviews", getReviewsByJobId);
+router.get("/reviews/freelancer/:address", getReviewsByFreelancer);
 
 module.exports = router;
 

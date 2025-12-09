@@ -39,6 +39,21 @@ const jobSchema = new mongoose.Schema(
       enum: ["Open", "Funded", "Submitted", "Approved", "Cancelled"],
       default: "Open",
     },
+    // Bidding workflow fields
+    assignedFreelancer: {
+      type: String,
+      lowercase: true,
+      default: null,
+    },
+    acceptedBidId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Bid",
+      default: null,
+    },
+    bidsCount: {
+      type: Number,
+      default: 0,
+    },
   },
   {
     timestamps: true,

@@ -1,0 +1,294 @@
+{
+	"info": {
+		"name": "Freelancer Workflows - Bids & Reviews",
+		"description": "API collection for freelancer bidding and review workflows",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"item": [
+		{
+			"name": "Bids",
+			"item": [
+				{
+					"name": "Create Bid",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"bidderAddress\": \"0x1111111111111111111111111111111111111111\",\n  \"amount\": \"1.5\",\n  \"currency\": \"ETH\",\n  \"coverLetter\": \"I am very interested in this job and have extensive experience in this field.\",\n  \"attachments\": [\n    {\n      \"url\": \"ipfs://QmExample123\",\n      \"filename\": \"portfolio.pdf\"\n    }\n  ]\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/jobs/:jobId/bids",
+							"host": ["{{base_url}}"],
+							"path": ["api", "jobs", ":jobId", "bids"],
+							"variable": [
+								{
+									"key": "jobId",
+									"value": "1"
+								}
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Get Bids for Job",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/jobs/:jobId/bids?page=1&size=10&sort=-createdAt",
+							"host": ["{{base_url}}"],
+							"path": ["api", "jobs", ":jobId", "bids"],
+							"query": [
+								{
+									"key": "page",
+									"value": "1"
+								},
+								{
+									"key": "size",
+									"value": "10"
+								},
+								{
+									"key": "sort",
+									"value": "-createdAt"
+								}
+							],
+							"variable": [
+								{
+									"key": "jobId",
+									"value": "1"
+								}
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Get Bid by ID",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/bids/:bidId",
+							"host": ["{{base_url}}"],
+							"path": ["api", "bids", ":bidId"],
+							"variable": [
+								{
+									"key": "bidId",
+									"value": "507f1f77bcf86cd799439011"
+								}
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Withdraw Bid",
+					"request": {
+						"method": "PATCH",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"bidderAddress\": \"0x1111111111111111111111111111111111111111\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/bids/:bidId/withdraw",
+							"host": ["{{base_url}}"],
+							"path": ["api", "bids", ":bidId", "withdraw"],
+							"variable": [
+								{
+									"key": "bidId",
+									"value": "507f1f77bcf86cd799439011"
+								}
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Reject Bid",
+					"request": {
+						"method": "PATCH",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"clientAddress\": \"0x1234567890123456789012345678901234567890\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/bids/:bidId/reject",
+							"host": ["{{base_url}}"],
+							"path": ["api", "bids", ":bidId", "reject"],
+							"variable": [
+								{
+									"key": "bidId",
+									"value": "507f1f77bcf86cd799439011"
+								}
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Accept Bid",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"bidId\": \"507f1f77bcf86cd799439011\",\n  \"clientAddress\": \"0x1234567890123456789012345678901234567890\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/jobs/:jobId/accept-bid",
+							"host": ["{{base_url}}"],
+							"path": ["api", "jobs", ":jobId", "accept-bid"],
+							"variable": [
+								{
+									"key": "jobId",
+									"value": "1"
+								}
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Acknowledge Job (Freelancer)",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"freelancerAddress\": \"0x1111111111111111111111111111111111111111\",\n  \"bidId\": \"507f1f77bcf86cd799439011\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/jobs/:jobId/acknowledge",
+							"host": ["{{base_url}}"],
+							"path": ["api", "jobs", ":jobId", "acknowledge"],
+							"variable": [
+								{
+									"key": "jobId",
+									"value": "1"
+								}
+							]
+						}
+					},
+					"response": []
+				}
+			]
+		},
+		{
+			"name": "Reviews",
+			"item": [
+				{
+					"name": "Create Review",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"reviewerAddress\": \"0x1234567890123456789012345678901234567890\",\n  \"rating\": 5,\n  \"comment\": \"Excellent work! The freelancer delivered high-quality results on time.\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/jobs/:jobId/reviews",
+							"host": ["{{base_url}}"],
+							"path": ["api", "jobs", ":jobId", "reviews"],
+							"variable": [
+								{
+									"key": "jobId",
+									"value": "1"
+								}
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Get Reviews for Job",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/jobs/:jobId/reviews",
+							"host": ["{{base_url}}"],
+							"path": ["api", "jobs", ":jobId", "reviews"],
+							"variable": [
+								{
+									"key": "jobId",
+									"value": "1"
+								}
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Get Reviews for Freelancer",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/api/reviews/freelancer/:address?page=1&size=10",
+							"host": ["{{base_url}}"],
+							"path": ["api", "reviews", "freelancer", ":address"],
+							"query": [
+								{
+									"key": "page",
+									"value": "1"
+								},
+								{
+									"key": "size",
+									"value": "10"
+								}
+							],
+							"variable": [
+								{
+									"key": "address",
+									"value": "0x1111111111111111111111111111111111111111"
+								}
+							]
+						}
+					},
+					"response": []
+				}
+			]
+		}
+	],
+	"variable": [
+		{
+			"key": "base_url",
+			"value": "http://localhost:5000"
+		}
+	]
+}
+
